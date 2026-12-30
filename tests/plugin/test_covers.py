@@ -48,6 +48,15 @@ class TCovers(PluginTestCase):
         assert isinstance(plugin_cls(self.song).cover_path, fsnative)
         assert isinstance(plugin_cls(self.blank_song).cover_path, fsnative)
 
+    def test_lastfm_image_without_url_is_skipped(self):
+        """See #3616"""
+        found = []
+        plugin = self.plugins["lastfm-cover"].cls(self.song)
+        plugin.connect("search-complete", lambda _p, results: found.append(results))
+        album = {"artist": AN_ARTIST, "name": AN_ALBUM, "image": [{"size": "mega"}]}
+        plugin._handle_search_response(None, {"album": album})
+        assert found == [[]]
+
     def test_cover_path_musicbrainz(self):
         plugin_cls = self.plugins["musicbrainz-cover"].cls
         assert isinstance(plugin_cls(self.song).cover_path, fsnative)
@@ -67,9 +76,8 @@ class Results:
 
 @pytest.mark.network
 @pytest.mark.flaky(max_runs=3, min_passes=1, rerun_filter=delay_rerun)
-@pytest.mark.parametrize(
-    "plugin_class_name", ["lastfm-cover", "discogs-cover", "musicbrainz-cover"]
-)
+# Not Last.fm: its API now needs a paid key (#5000)
+@pytest.mark.parametrize("plugin_class_name", ["discogs-cover", "musicbrainz-cover"])
 def test_live_cover_download(plugin_class_name):
     results = Results()
     # Just in case overhanging events
@@ -118,9 +126,6 @@ def test_live_cover_download(plugin_class_name):
         first = covers[0]
         assert first["cover"].startswith("http")
         assert "dimensions" in first
-        if "album" in first:
-            # Only lastfm populates this currently
-            assert first["album"] == AN_ALBUM, f"Downloaded wrong cover: {covers}"
     finally:
         plugin.disconnect(sig)
         plugin.disconnect(sig2)
